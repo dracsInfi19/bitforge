@@ -1,0 +1,107 @@
+"""Runs app.py end-to-end against stand-ins for streamlit/altair (neither needed installed).
+Checks the app's logic/data flow, NOT its visual rendering."""
+import os, runpy, sys, types, traceback
+sys.path.insert(0, os.getcwd())
+os.environ["BITFORGE_AUTH"] = "off"   # app.py calls gate.require_login(); skip the gateway check in this test
+
+class Any:
+    def __call__(self, *a, **k): return Any()
+    def __getattr__(self, n): return Any()
+    def __add__(self, o): return Any()
+    def __eq__(self, o): return Any()
+    def __lt__(self, o): return Any()
+    __hash__ = object.__hash__
+
+def make_altair():
+    m = types.ModuleType("altair"); a = Any()
+    for n in ("Chart","X","Y","Color","Size","Stroke","Scale","Tooltip","Text","condition","value"):
+        setattr(m, n, a)
+    m.datum = Any(); return m
+
+class S:
+    """Stand-in for streamlit; also used for sidebar/columns/tabs/containers."""
+    def __init__(self, over, buttons):
+        self.over, self.buttons, self.session_state, self.calls = over, buttons, {}, 0
+        self.sidebar = self; self.md = []; self.errors = []; self.stopped = False
+        self.column_config = types.SimpleNamespace(**{k: (lambda *a, **kw: {}) for k in
+                             ("NumberColumn","TextColumn","ProgressColumn","CheckboxColumn")})
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def cache_data(self, **kw): return lambda f: f
+    def selectbox(self, label, options, index=0, **kw):
+        return self.over.get(label, list(options)[index])
+    def segmented_control(self, label, options, default=None, **kw):
+        return self.over.get(label, self.session_state.get(kw.get('key'), default))
+    def text_area(self, label, key=None, **kw): return self.session_state.get(key, '')
+    def text_input(self, label, key=None, **kw): return self.over.get(label, self.session_state.get(key, ''))
+    def select_slider(self, label, options, value=None, **kw): return self.over.get(label, value)
+    def checkbox(self, label, value=False, **kw): return self.over.get(label, value)
+    def multiselect(self, label, options, default=None, **kw):
+        return self.over.get(label, default if default is not None else [])
+    def radio(self, label, options, index=0, **kw): return self.over.get(label, list(options)[index])
+    def slider(self, label, lo, hi, value=None, **kw): return self.over.get(label, value)
+    def file_uploader(self, *a, **k): return None
+    def button(self, label, **kw): return self.buttons.get(label, False)
+    def columns(self, n): return [self] * (n if isinstance(n, int) else len(n))
+    def tabs(self, names): return [self] * len(names)
+    def container(self, **k): return self
+    def expander(self, *a, **k): return self
+    def spinner(self, *a, **k): return self
+    def stop(self): self.stopped = True; raise SystemExit
+    def markdown(self, text='', **k): self.md.append(str(text)); return self
+    def error(self, text='', **k): self.errors.append(str(text)); return self
+    def __getattr__(self, name):          # markdown, caption, dataframe, metric, altair_chart, ...
+        return lambda *a, **k: self
+
+def run(label, over=None, buttons=None, state=None, expect=None, over2=None):
+    over = {**(over or {}), **(over2 or {})}
+    st = S(over, buttons or {"▶ Run comparison": True, "Run width sweep": True})
+    st.session_state.update(state or {})
+    sys.modules.pop("gate", None)
+    sys.modules["streamlit"] = st; sys.modules["altair"] = make_altair()
+    try:
+        runpy.run_path("app.py", run_name="__main__")
+    except SystemExit:
+        pass
+    except Exception:
+        print(f"FAIL  {label}"); traceback.print_exc(); return False
+    import re
+    win = next((m for m in st.md if 'class="winner"' in m), None)
+    name = re.search(r'class="name"[^>]*>(?:🏆 )?([^<]+)<', win).group(1) if win else None
+    reached_end = any("Keep in mind" in m for m in st.md) or any("Critical path" in m for m in st.md)
+    if expect:
+        errs, shown = st.errors, " ".join(st.md)
+        if expect == "error_shown": print("ok   ", label, "-> error shown:", (errs or ["(none)"])[0][:80]) if errs else print("FAIL ", label, "no error shown"); return bool(errs)
+        if expect == "not_correct": print("ok   ", label, "-> flagged as not correct") if any("Not correct" in m for m in st.md + errs) else print("FAIL ", label); return any("Not correct" in m for m in st.md + errs)
+    mine = over.get('Circuit') == 'mine'
+    if st.errors or (st.stopped and not mine) or not win or not reached_end:
+        print(f"FAIL  {label}: winner={name} end={reached_end} stopped={st.stopped} errors={st.errors}"); return False
+    print(f"ok    {label}: winner = {name}")
+    return True
+
+def custom_ex(i):
+    from arithsim import custom
+    return list(custom.EXAMPLES.values())[i]
+
+
+if __name__ == "__main__":
+    ok = all([
+        run("adders 16 (defaults)"),
+        run("adders, fastest + own weights", {"Priority": "high_speed", "Use my own weights instead of the priority above": True}),
+        run("subtractors 8, smallest", {"Circuit": "sub", "Width": 8, "Priority": "low_area"}),
+        run("adders 64, lowest power", {"Width": 64, "Priority": "low_power"}),
+        run("unsigned mult 8 + approx", {"Circuit": "mul_u", "Width": 8, "Include approximate designs": True,
+            "Architectures": ["array","wallace+rca","dadda+kogge_stone","c42x_a+rca","c42x_b+kogge_stone"]}),
+        run("signed mult 8", {"Circuit": "mul_s", "Width": 8, "Priority": "min_pdp",
+            "Architectures": ["booth_wallace+rca","bw_dadda+kogge_stone","booth_dadda+brent_kung"]}),
+        run("compressors", {"Circuit": "cmp", "Include approximate designs": True,
+            "Architectures": ["fa_3_2","c42_std","c42_opt","counter_7_3","approx42_a","approx42_b"]}),
+        run("no button, auto-run only", buttons={}),
+        run("MINE: default example", {"Circuit": "mine"}),
+        run("MINE: carry-lookahead example", {"Circuit": "mine"}, state={"mine_mode": custom_ex(1)[0], "mine_text": custom_ex(1)[1]}),
+        run("MINE: multiplier example", {"Circuit": "mine"}, state={"mine_mode": custom_ex(2)[0], "mine_text": custom_ex(2)[1]}),
+        run("MINE: buggy design", {"Circuit": "mine"}, state={"mine_text": custom_ex(1)[1].replace("assign s[2] = p[2] ^ c2;", "assign s[2] = p[2] ^ c1;"), "mine_mode": "add"}, expect="not_correct"),
+        run("MINE: syntax error", {"Circuit": "mine"}, state={"mine_text": "module m(a,s); input a; output s; assign s = a +;"}, expect="error_shown"),
+        run("MINE: formula mode", {"Circuit": "mine"}, state={"mine_mode": "expr", "mine_text": "module c(x1,x2,x3,sum,carry);input x1,x2,x3;output sum,carry;wire t;assign t=x1^x2;assign sum=t^x3;assign carry=(x1&x2)|(t&x3);endmodule"}, over2={"Formula that must hold for every input": "sum + 2*carry == x1 + x2 + x3"}),
+    ])
+    sys.exit(0 if ok else 1)
