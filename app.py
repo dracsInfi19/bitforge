@@ -1,63 +1,25 @@
-"""arithsim: pick a circuit, pick what matters, see the best architecture.
+"""BitForge: arithmetic circuit architecture comparison (arithsim engine).
 Run with:  python -m streamlit run app.py"""
 import altair as alt
 import pandas as pd
 import streamlit as st
 
 import gate
+import theme
 from arithsim import custom, designs, info, service
 from arithsim.rank import LABEL, PRESETS
 
-st.set_page_config(page_title="arithsim", page_icon="🧮", layout="wide", initial_sidebar_state="collapsed")
+st.set_page_config(page_title="BitForge", page_icon="🔷", layout="wide", initial_sidebar_state="collapsed")
 
+theme.apply()
 user = gate.require_login()   # BitForge gateway access check; stops the script when not signed in
-gate.render_user_bar(user)
+theme.header(user, gate.render_user_bar)
+theme.hero()
 
-st.markdown("""
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-html, body, [class*="css"], .stMarkdown {font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;}
-.block-container {max-width: 1040px; padding-top: 2rem; padding-bottom: 4rem;}
-header[data-testid="stHeader"] {background: transparent;}
-[data-testid="stSidebar"], [data-testid="collapsedControl"] {display: none;}
-.brand {font-weight: 800; letter-spacing: -.02em; font-size: 1.05rem; opacity: .85;}
-.headline {font-size: 2.6rem; font-weight: 800; letter-spacing: -.035em; line-height: 1.08; margin: .5rem 0 .35rem;}
-.headline span {background: linear-gradient(120deg,#6366f1,#06b6d4); -webkit-background-clip: text; -webkit-text-fill-color: transparent;}
-.sub {opacity: .7; font-size: 1.08rem; margin-bottom: 1.2rem;}
-.step {display: flex; align-items: center; gap: .65rem; font-weight: 650; font-size: 1.08rem; margin: 1.3rem 0 .45rem;}
-.step b {display: inline-flex; width: 1.65rem; height: 1.65rem; border-radius: 999px; align-items: center;
-         justify-content: center; font-size: .85rem; color: #fff; background: linear-gradient(120deg,#6366f1,#06b6d4);}
-.winner {border-radius: 22px; padding: 1.6rem 1.8rem; margin: 1.5rem 0 1rem;
-         border: 1px solid rgba(99,102,241,.35); box-shadow: 0 12px 44px rgba(99,102,241,.14);
-         background: linear-gradient(135deg, rgba(99,102,241,.13), rgba(6,182,212,.10));}
-.kicker {font-size: .76rem; letter-spacing: .13em; font-weight: 700; opacity: .65; text-transform: uppercase;}
-.name {font-size: 2.5rem; font-weight: 800; letter-spacing: -.035em; margin: .1rem 0 .3rem; line-height: 1.1;}
-.desc {opacity: .75; margin-bottom: 1.2rem; max-width: 46rem;}
-.stats {display: flex; gap: .9rem; flex-wrap: wrap;}
-.stat {flex: 1 1 150px; border-radius: 14px; padding: .8rem 1rem; background: rgba(128,128,128,.11);}
-.stat .l {font-size: .72rem; opacity: .65; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;}
-.stat .v {font-size: 1.6rem; font-weight: 750; letter-spacing: -.02em;}
-.stat .d {font-size: .8rem; font-weight: 600;}
-.good {color: #16a34a;} .bad {color: #dc2626;} .flat {opacity: .6;}
-.card {border-radius: 16px; padding: 1rem 1.2rem; border: 1px solid rgba(128,128,128,.25);}
-.card .r {font-size: .8rem; opacity: .6; font-weight: 700; letter-spacing: .08em;}
-.card .t {font-weight: 700; font-size: 1.15rem; margin: .1rem 0;}
-.card .m {opacity: .72; font-size: .9rem;}
-.pill {display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: .8rem; margin-right: 8px;
-       background: rgba(99,102,241,.16);}
-.pill.good {background: rgba(34,197,94,.2); color: inherit;} .pill.warn {background: rgba(245,158,11,.22);}
-.muted {opacity: .7; font-size: .9rem;}
-h3 {letter-spacing: -.02em;}
-</style>
-<div class="brand">🧮 arithsim</div>
-<div class="headline">Find the best <span>arithmetic circuit</span><br>in two clicks.</div>
-<div class="sub">Pick a circuit and what matters to you. We build, verify, measure and rank every architecture for you.</div>
-""", unsafe_allow_html=True)
-
-KINDS = {"add": "➕ Adders", "mul_u": "✖️ Multipliers", "sub": "➖ Subtractors",
-         "mul_s": "± Signed multipliers", "cmp": "🧩 Compressors", "mine": "🧪 My own design"}
-GOALS = {"balanced": "⚖️ Balanced", "high_speed": "⚡ Fastest", "low_power": "🔋 Lowest power",
-         "low_area": "📐 Smallest", "min_pdp": "🎯 Most efficient"}
+KINDS = {"add": "Adders", "mul_u": "Multipliers", "sub": "Subtractors",
+         "mul_s": "Signed multipliers", "cmp": "Compressors", "mine": "Custom design"}
+GOALS = {"balanced": "Balanced", "high_speed": "Fastest", "low_power": "Lowest power",
+         "low_area": "Smallest", "min_pdp": "Most efficient"}
 GOAL_TEXT = {"balanced": "balanced performance", "high_speed": "speed", "low_power": "low power",
              "low_area": "small size", "min_pdp": "energy efficiency"}
 KEYS = ("delay_ps", "area_um2", "power_uW", "pdp_fJ")
@@ -101,8 +63,8 @@ def render_mine():
     st.session_state.setdefault("mine_text", custom.EXAMPLES[first][1])
     st.session_state.setdefault("mine_goal", "balanced")
 
-    st.markdown('<div class="step"><b>2</b> Describe your design</div>', unsafe_allow_html=True)
-    st.caption("Have a circuit diagram as an image? Attach it to Claude and say: “Convert this to an arithsim Verilog netlist”, "
+    st.markdown('<div class="step"><b>2</b> Netlist</div>', unsafe_allow_html=True)
+    st.caption("Have a circuit diagram as an image? Attach it to Claude and say: “Convert this to a BitForge Verilog netlist”, "
                "then paste the result below.")
     left, right = st.columns([3, 2])
     right.selectbox("Start from an example", [""] + list(custom.EXAMPLES), key="mine_ex", on_change=_load_example,
@@ -114,7 +76,7 @@ def render_mine():
     if upf:
         text = upf.getvalue().decode("utf-8", errors="ignore")
 
-    st.markdown('<div class="step"><b>3</b> What should it compute?</div>', unsafe_allow_html=True)
+    st.markdown('<div class="step"><b>3</b> Function to verify</div>', unsafe_allow_html=True)
     mode = st.segmented_control("Function", list(custom.MODES), format_func=custom.MODES.get, key="mine_mode",
                                 label_visibility="collapsed") or "none"
     expr = None
@@ -130,7 +92,7 @@ def render_mine():
                 "expr": "Write any relationship between your input and output port names.",
                 "none": "Skips the correctness check and only measures the circuit."}[mode])
 
-    with st.expander("⚙️ Options"):
+    with st.expander("Options"):
         goal = st.segmented_control("Priority", list(GOALS), format_func=GOALS.get, key="mine_goal") or "balanced"
         optimize = st.checkbox("Simplify my design first (merge duplicate and constant logic)", value=False,
                                help="Built-in designs are always simplified. Tick this to compare on equal terms; "
@@ -150,9 +112,9 @@ def render_mine():
             " · ".join(f"{k}[{n}]" for k, n in r["ports"]["outputs"].items())
 
     if v["checked"] and v["ok"]:
-        st.success(f"✅ Works: matches the expected function on all {v['tested']} tested input combinations.")
+        st.success(f"Verified: matches the expected function on all {v['tested']} tested input combinations.")
     elif v["checked"]:
-        st.error(f"❌ Not correct: fails on {v['bad']} of {v['tested']} tested inputs. First failure: {v['example']}. "
+        st.error(f"Not correct: fails on {v['bad']} of {v['tested']} tested inputs. First failure: {v['example']}. "
                  "Fix the circuit, then it will be ranked.")
     else:
         st.warning("Function not checked. Choose what it should compute in step 3 to verify it.")
@@ -172,7 +134,7 @@ def render_mine():
     mine = r["mine"]
     head = (f'Ranks <b>{ordinal(mine["rank"])} of {len(r["ranked"])}</b> against built-in {designs.KINDS[r["family"]]} at {r["n"]} bits'
             if mine else "Your design's measurements")
-    st.markdown(f'<div class="winner"><div class="kicker">★ Your design</div><div class="name" style="font-size:1.9rem">{head}</div>'
+    st.markdown(f'<div class="winner"><div class="kicker">Custom design</div><div class="name" style="font-size:1.9rem">{head}</div>'
                 f'<div class="stats">{tiles}{_tile("Gates", row["gates"], f"depth {row["depth"]}")}</div></div>', unsafe_allow_html=True)
 
     if not compare or not r["family"]:
@@ -217,27 +179,28 @@ def render_mine():
 
 
 # ============================ 3 simple choices ============================
-st.markdown('<div class="step"><b>1</b> What are you comparing?</div>', unsafe_allow_html=True)
+st.markdown('<div class="step"><b>1</b> Circuit type</div>', unsafe_allow_html=True)
 kind = st.segmented_control("Circuit", list(KINDS), default="add", format_func=KINDS.get,
                             key="kind", label_visibility="collapsed") or "add"
 
 if kind == "mine":
     render_mine()
+    theme.footer()
     st.stop()
 
-st.markdown('<div class="step"><b>2</b> What matters most?</div>', unsafe_allow_html=True)
+st.markdown('<div class="step"><b>2</b> Optimization priority</div>', unsafe_allow_html=True)
 goal = st.segmented_control("Priority", list(GOALS), default="balanced", format_func=GOALS.get,
                             key="goal", label_visibility="collapsed") or "balanced"
 
 if kind == "cmp":
     n = 0
 else:
-    st.markdown('<div class="step"><b>3</b> How many bits?</div>', unsafe_allow_html=True)
+    st.markdown('<div class="step"><b>3</b> Operand width</div>', unsafe_allow_html=True)
     n = st.segmented_control("Width", [8, 16, 32, 64], default=16, format_func=lambda w: f"{w}-bit",
                              key="width", label_visibility="collapsed") or 16
 
 # ============================ optional settings ============================
-with st.expander("⚙️ Customize (optional)"):
+with st.expander("Customize"):
     approx = st.checkbox("Include approximate designs", value=False, disabled=kind not in ("mul_u", "cmp"))
     all_archs = designs.archs(kind, approx)
     archs = st.multiselect("Architectures", all_archs, default=all_archs, key=f"archs-{kind}-{approx}",
@@ -287,8 +250,8 @@ def stat(label, key, fmt, lower, higher):
 
 
 st.markdown(
-    f'<div class="winner"><div class="kicker">Best {title} for {goal_txt}</div>'
-    f'<div class="name">🏆 {info.pretty(best["arch"])}</div>'
+    f'<div class="winner"><div class="kicker">Recommended: {title} for {goal_txt}</div>'
+    f'<div class="name">{info.pretty(best["arch"])}</div>'
     f'<div class="desc">{info.describe(kind, best["arch"])}</div>'
     f'<div class="stats">{stat("Speed", "delay_ps", info.fmt_time, "faster", "slower")}'
     f'{stat("Size", "area_um2", info.fmt_area, "smaller", "larger")}'
@@ -314,7 +277,7 @@ st.markdown("\n".join(f"- {line}" for line in service.explain(ranked)))
 if len(ranked) > 1:
     st.markdown("##### Runner-ups")
     cs = st.columns(min(2, len(ranked) - 1))
-    for c, r, medal in zip(cs, ranked[1:3], ("🥈 2nd", "🥉 3rd")):
+    for c, r, medal in zip(cs, ranked[1:3], ("2nd place", "3rd place")):
         c.markdown(f'<div class="card"><div class="r">{medal}</div><div class="t">{info.pretty(r["arch"])}</div>'
                    f'<div class="m">{info.fmt_time(r["delay_ps"])} · {info.fmt_area(r["area_um2"])} · '
                    f'{info.fmt_power(r["power_uW"])}</div></div>', unsafe_allow_html=True)
@@ -345,11 +308,11 @@ with st.expander(f"See all {len(ranked)} designs"):
         "delay_ps": C.NumberColumn("Delay (ps)", format="%.1f"), "area_um2": C.NumberColumn("Area (µm²)", format="%.1f"),
         "power_uW": C.NumberColumn("Power (µW)", format="%.2f"), "pdp_fJ": C.NumberColumn("Energy (fJ)", format="%.2f"),
         "Pareto": C.TextColumn("Top trade-off", help="★ = not beaten on speed, size and power at once")})
-    st.download_button("⬇ Download results (CSV)", df.drop(columns=["crit_path", "role", "name"]).to_csv(index=False),
+    st.download_button("Download results (CSV)", df.drop(columns=["crit_path", "role", "name"]).to_csv(index=False),
                        file_name=f"{kind}_{n}_comparison.csv")
 
 # ============================ deeper analysis (hidden by default) ============================
-with st.expander("🔬 Full analysis: charts, compare two, width sweep, details, guide"):
+with st.expander("Full analysis: charts, compare two, width sweep, details, guide"):
     t_chart, t_cmp, t_scale, t_det, t_guide = st.tabs(
         ["Charts", "Compare two", "Scaling vs width", "Details", "Guide"])
 
@@ -437,7 +400,7 @@ with st.expander("🔬 Full analysis: charts, compare two, width sweep, details,
             if r["nmed"] > 0 or r["er"] > 0:
                 st.write(f"Approximate design: error rate {r['er']:.1%}, NMED {r['nmed']:.4f}, MRED {r['mred']:.4f}")
             else:
-                st.write("✅ Output matches the golden model on every tested input.")
+                st.write("Output matches the golden model on every tested input.")
         with right:
             mix = service.gate_mix(kind, r["arch"], n)
             st.altair_chart(alt.Chart(pd.DataFrame({"gate": list(mix), "count": list(mix.values())})).mark_bar().encode(
@@ -446,7 +409,7 @@ with st.expander("🔬 Full analysis: charts, compare two, width sweep, details,
         st.markdown("**Critical path** (input to output)")
         st.code(r["crit_path"].replace(">", " > "), language=None)
         mod = f"{kind}_{r['arch'].replace('+', '_')}_{n}"
-        st.download_button("⬇ Download this design as Verilog", custom.export_verilog(designs.build(kind, r["arch"], n), mod),
+        st.download_button("Download this design as Verilog", custom.export_verilog(designs.build(kind, r["arch"], n), mod),
                            file_name=f"{mod}.v")
 
     with t_guide:
@@ -457,3 +420,5 @@ with st.expander("🔬 Full analysis: charts, compare two, width sweep, details,
         st.markdown("**Keep in mind**  \n- Without a Liberty file the cell numbers are illustrative: rankings and trends are meaningful, "
                     "absolute ps/µW are not.  \n- Power uses random-input switching and ignores glitches.  \n"
                     "- Carry-skip looks slower than it is because static timing counts a path that never switches.")
+
+theme.footer()
