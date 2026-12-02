@@ -113,6 +113,6 @@ def render_user_bar(user):
     if user.get("dev"):
         return
     label = re.sub(r"[^\w\s.@'\-]", "", user.get("name") or user.get("id") or "")[:60]
-    left, right = st.columns([6, 1])
+    left, right = st.columns([3, 2])
     left.caption("Signed in as %s · %s" % (label, user.get("role", "")))
     right.button("Sign out", on_click=_sign_out, use_container_width=True)
