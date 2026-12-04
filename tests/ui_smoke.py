@@ -73,7 +73,7 @@ def run(label, over=None, buttons=None, state=None, expect=None, over2=None):
         errs, shown = st.errors, " ".join(st.md)
         if expect == "error_shown": print("ok   ", label, "-> error shown:", (errs or ["(none)"])[0][:80]) if errs else print("FAIL ", label, "no error shown"); return bool(errs)
         if expect == "not_correct": print("ok   ", label, "-> flagged as not correct") if any("Not correct" in m for m in st.md + errs) else print("FAIL ", label); return any("Not correct" in m for m in st.md + errs)
-    mine = over.get('Circuit') == 'mine'
+    mine = over.get('Workspace') == 'custom'
     if st.errors or (st.stopped and not mine) or not win or not reached_end:
         print(f"FAIL  {label}: winner={name} end={reached_end} stopped={st.stopped} errors={st.errors}"); return False
     print(f"ok    {label}: winner = {name}")
@@ -82,6 +82,13 @@ def run(label, over=None, buttons=None, state=None, expect=None, over2=None):
 def custom_ex(i):
     from arithsim import custom
     return list(custom.EXAMPLES.values())[i]
+
+def ks8():
+    from arithsim import custom, designs
+    return custom.export_verilog(designs.build("add", "kogge_stone", 8), "ks8")
+
+def saved(name, text, mode="add", family="add", n=8):
+    return {name: dict(text=text, mode=mode, expr=None, optimize=False, family=family, n=n)}
 
 
 if __name__ == "__main__":
@@ -97,11 +104,17 @@ if __name__ == "__main__":
         run("compressors", {"Circuit": "cmp", "Include approximate designs": True,
             "Architectures": ["fa_3_2","c42_std","c42_opt","counter_7_3","approx42_a","approx42_b"]}),
         run("no button, auto-run only", buttons={}),
-        run("MINE: default example", {"Circuit": "mine"}),
-        run("MINE: carry-lookahead example", {"Circuit": "mine"}, state={"mine_mode": custom_ex(1)[0], "mine_text": custom_ex(1)[1]}),
-        run("MINE: multiplier example", {"Circuit": "mine"}, state={"mine_mode": custom_ex(2)[0], "mine_text": custom_ex(2)[1]}),
-        run("MINE: buggy design", {"Circuit": "mine"}, state={"mine_text": custom_ex(1)[1].replace("assign s[2] = p[2] ^ c2;", "assign s[2] = p[2] ^ c1;"), "mine_mode": "add"}, expect="not_correct"),
-        run("MINE: syntax error", {"Circuit": "mine"}, state={"mine_text": "module m(a,s); input a; output s; assign s = a +;"}, expect="error_shown"),
-        run("MINE: formula mode", {"Circuit": "mine"}, state={"mine_mode": "expr", "mine_text": "module c(x1,x2,x3,sum,carry);input x1,x2,x3;output sum,carry;wire t;assign t=x1^x2;assign sum=t^x3;assign carry=(x1&x2)|(t&x3);endmodule"}, over2={"Formula that must hold for every input": "sum + 2*carry == x1 + x2 + x3"}),
+        run("MINE: default example", {"Workspace": "custom"}),
+        run("MINE: carry-lookahead example", {"Workspace": "custom"}, state={"mine_mode": custom_ex(1)[0], "mine_text": custom_ex(1)[1]}),
+        run("MINE: multiplier example", {"Workspace": "custom"}, state={"mine_mode": custom_ex(2)[0], "mine_text": custom_ex(2)[1]}),
+        run("MINE: buggy design", {"Workspace": "custom"}, state={"mine_text": custom_ex(1)[1].replace("assign s[2] = p[2] ^ c2;", "assign s[2] = p[2] ^ c1;"), "mine_mode": "add"}, expect="not_correct"),
+        run("MINE: syntax error", {"Workspace": "custom"}, state={"mine_text": "module m(a,s); input a; output s; assign s = a +;"}, expect="error_shown"),
+        run("CUSTOM: save to library", {"Workspace": "custom", "Design name": "ks8"}, buttons={"Save to library": True},
+            state={"mine_mode": "add", "mine_text": ks8()}),
+        run("CUSTOM: compare saved + built-in", {"Workspace": "custom", "Saved designs to compare": ["ks8"],
+            "Add built-in architectures": ["rca", "kogge_stone"]}, state={"mine_mode": "add", "mine_text": ks8(), "lib": saved("ks8", ks8())}),
+        run("EXPLORER: includes saved design", {"Width": 8}, state={"lib": saved("ks8", ks8())}),
+        run("EXPLORER: saved design of another width is ignored", {"Width": 16}, state={"lib": saved("ks8", ks8())}),
+        run("MINE: formula mode", {"Workspace": "custom"}, state={"mine_mode": "expr", "mine_text": "module c(x1,x2,x3,sum,carry);input x1,x2,x3;output sum,carry;wire t;assign t=x1^x2;assign sum=t^x3;assign carry=(x1&x2)|(t&x3);endmodule"}, over2={"Formula that must hold for every input": "sum + 2*carry == x1 + x2 + x3"}),
     ])
     sys.exit(0 if ok else 1)

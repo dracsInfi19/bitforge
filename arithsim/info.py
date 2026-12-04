@@ -53,6 +53,8 @@ _CMP = {
 def describe(kind, arch):
     if arch == "your_design":
         return "Your own architecture, built exactly from the netlist you provided."
+    if arch.startswith("custom:"):
+        return "Saved custom design, measured from the netlist entered in the Custom design workspace."
     if kind in ("add", "sub"):
         d = _ADD.get(arch, "")
         return d + (" Subtractor: computes a - b as a + ~b + 1." if kind == "sub" else "")
@@ -86,6 +88,8 @@ _PRETTY = {
 def pretty(arch):
     if arch == "your_design":
         return "★ Your design"
+    if arch.startswith("custom:"):
+        return "★ " + arch[len("custom:"):]
     red, _, fin = arch.partition("+")
     name = _PRETTY.get(red, red)
     return f"{name} + {_PRETTY.get(fin, fin)}" if fin and red != "array" else name
