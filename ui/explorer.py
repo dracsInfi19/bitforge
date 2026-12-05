@@ -98,7 +98,13 @@ def render():
               + kv_panel("Best pick", [("Design", info.pretty(best["arch"])), ("Delay", info.fmt_time(best["delay_ps"])),
                                        ("Area", info.fmt_area(best["area_um2"])), ("Power", info.fmt_power(best["power_uW"])),
                                        ("Energy", info.fmt_energy(best["pdp_fJ"]))])
-              + legend_panel())
+              + legend_panel(),
+              context=(f"Circuit: {title}. Priority: {goal_txt}. Ranking method: {method}. "
+                       f"Cell data: {'real library ' + lib['name'] if lib['cells'] else 'illustrative'}.\nTop designs (best first):\n"
+                       + "\n".join(f"{r['rank']}. {info.pretty(r['arch'])}: delay {info.fmt_time(r['delay_ps'])}, "
+                                   f"area {info.fmt_area(r['area_um2'])}, power {info.fmt_power(r['power_uW'])}, "
+                                   f"energy {info.fmt_energy(r['pdp_fJ'])}, score {r['score']:.2f}"
+                                   f"{', Pareto-optimal' if r['pareto'] else ''}" for r in ranked[:6])))
 
 
     def stat(label, key, fmt, lower, higher):
