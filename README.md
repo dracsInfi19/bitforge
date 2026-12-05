@@ -21,28 +21,33 @@ Kinds: add, sub, mul_u, mul_s, cmp.  Presets: balanced, high_speed, low_power, l
 Multiplier names are "<reducer>+<final adder>", e.g. dadda+kogge_stone.
 
 ## Web UI (python -m streamlit run app.py)
-Two workspaces, switched at the top of the page.
+Application layout: a left sidebar for navigation, the page in the centre, a context panel on the right (can be hidden
+from the top bar), and a help menu. The signed-in user and sign-out are at the bottom of the sidebar.
 
-**Architecture explorer.** Pick the circuit, pick what matters (Fastest / Lowest power / Smallest / Balanced /
-Most efficient), pick the width. The answer updates live: winner card, plain-English reasons, runner-ups and a
-speed-vs-size chart. "Customize" holds architectures, own weights, saved custom designs and Liberty upload;
-"Full analysis" holds heatmap, compare-two, width sweep, details and a guide. Single-goal priorities rank directly
-by that metric.
+| Page | Purpose |
+|---|---|
+| Overview | Key figures, shortcuts, recent activity, getting-started checklist, 3D bit-lattice banner |
+| Architecture explorer | Pick circuit, priority and width; ranked comparison with winner card, reasons, chart and full analysis |
+| Custom design | Verilog editor, function check, measurements, rank against the built-ins, save to library |
+| Library | Saved designs; side-by-side comparison with percentage change against a baseline |
+| Learn | Metric definitions, architecture catalogue, netlist reference, methodology |
+| Settings | Explorer defaults, power-analysis options, global Liberty cell library, clear or reset data |
+| Account | Identity from the BitForge gateway, session lifetime, sign-out |
+| System | Admin and Developer only: environment details and engine self-test |
 
-**Custom design workspace.** Verilog editor, function check, analysis, a library of saved designs and a comparison view
-(see below). Saved designs with the same function and width are added to the Architecture explorer ranking.
-
-`python tests/ui_smoke.py` exercises both workspaces without a browser.
+Code layout: `app.py` (shell and router), `theme.py` (stylesheet, 3D scene, card tilt), `gate.py` (access check),
+`ui/` (one module per page, shared helpers in `ui/common.py`), `arithsim/` (analysis engine).
+`python tests/ui_smoke.py` renders every page without a browser.
 
 ## Test your own architecture
-Web UI: open the **Custom design workspace** and paste a gate-level Verilog netlist (or load an example / upload a .v file).
+Web UI: open **Custom design** and paste a gate-level Verilog netlist (or load an example / upload a .v file).
 1. Choose what it computes (adder, subtractor, multiplier, or your own formula). The design is checked against that function;
    a failure reports an input that breaks it.
 2. Read the measurements: delay, area, power, energy, gate count, logic depth, critical path, and the rank against the
    built-in designs of the same width.
 3. Name the design and **Save to library**. The library lives in the browser session.
-4. **Compare designs**: select saved designs, optionally add built-in architectures, choose a baseline. The view shows
-   absolute values, percentage change versus the baseline, a speed-vs-size chart and each critical path.
+4. Open the **Library** to compare saved designs: select designs, optionally add built-in architectures, choose a baseline.
+   The view shows absolute values, percentage change versus the baseline, a speed-vs-size chart and each critical path.
 5. In the **Architecture explorer**, saved designs of the same function and width are ranked together with the built-ins
    (Customize, Include my saved designs).
 
@@ -112,5 +117,5 @@ If `GATEWAY_URL` is missing and `BITFORGE_AUTH` is not `off`, the app stays lock
 
 ## Tests
     python -m arithsim selftest      # every design vs its golden model
-    python tests/ui_smoke.py         # both workspaces: page flow with stand-ins for streamlit/altair
+    python tests/ui_smoke.py         # every page: flow with stand-ins for streamlit/altair
     python tests/gate_test.py        # access check: valid / expired / missing token, unreachable gateway, sign-out

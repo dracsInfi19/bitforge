@@ -42,7 +42,7 @@ class S:
     def slider(self, label, lo, hi, value=None, **kw): return self.over.get(label, value)
     def file_uploader(self, *a, **k): return None
     def button(self, label, **kw): return self.buttons.get(label, False)
-    def columns(self, n): return [self] * (n if isinstance(n, int) else len(n))
+    def columns(self, n, **kw): return [self] * (n if isinstance(n, int) else len(n))
     def tabs(self, names): return [self] * len(names)
     def container(self, **k): return self
     def expander(self, *a, **k): return self
@@ -55,9 +55,12 @@ class S:
 
 def run(label, over=None, buttons=None, state=None, expect=None, over2=None):
     over = {**(over or {}), **(over2 or {})}
+    page = {"custom": "workspace", "library": "library"}.get(over.get("Workspace"), "explorer")
+    state = {"page": page, **(state or {})}
     st = S(over, buttons or {"▶ Run comparison": True, "Run width sweep": True})
-    st.session_state.update(state or {})
-    sys.modules.pop("gate", None)
+    st.session_state.update(state)
+    for m in [k for k in sys.modules if k in ("gate", "theme", "ui") or k.startswith("ui.")]:
+        sys.modules.pop(m)       # modules bind the streamlit stand-in at import time; reload them for each run
     sys.modules["streamlit"] = st; sys.modules["altair"] = make_altair()
     try:
         runpy.run_path("app.py", run_name="__main__")
@@ -74,7 +77,8 @@ def run(label, over=None, buttons=None, state=None, expect=None, over2=None):
         if expect == "error_shown": print("ok   ", label, "-> error shown:", (errs or ["(none)"])[0][:80]) if errs else print("FAIL ", label, "no error shown"); return bool(errs)
         if expect == "not_correct": print("ok   ", label, "-> flagged as not correct") if any("Not correct" in m for m in st.md + errs) else print("FAIL ", label); return any("Not correct" in m for m in st.md + errs)
     mine = over.get('Workspace') == 'custom'
-    if st.errors or (st.stopped and not mine) or not win or not reached_end:
+    nowin = over.get('Workspace') == 'library'
+    if st.errors or (st.stopped and not mine) or (not win and not nowin) or not reached_end:
         print(f"FAIL  {label}: winner={name} end={reached_end} stopped={st.stopped} errors={st.errors}"); return False
     print(f"ok    {label}: winner = {name}")
     return True
@@ -86,6 +90,24 @@ def custom_ex(i):
 def ks8():
     from arithsim import custom, designs
     return custom.export_verilog(designs.build("add", "kogge_stone", 8), "ks8")
+
+def page_run(label, page, state=None, buttons=None, over=None):
+    """Render a page that has no winner card; fail on any exception or error message."""
+    st = S(over or {}, buttons or {})
+    st.session_state.update({"page": page, **(state or {})})
+    for m in [k for k in sys.modules if k in ("gate", "theme", "ui") or k.startswith("ui.")]:
+        sys.modules.pop(m)
+    sys.modules["streamlit"] = st; sys.modules["altair"] = make_altair()
+    try:
+        runpy.run_path("app.py", run_name="__main__")
+    except SystemExit:
+        pass
+    except Exception:
+        print(f"FAIL  {label}"); traceback.print_exc(); return False
+    if st.errors:
+        print(f"FAIL  {label}: {st.errors}"); return False
+    print(f"ok    {label}"); return True
+
 
 def saved(name, text, mode="add", family="add", n=8):
     return {name: dict(text=text, mode=mode, expr=None, optimize=False, family=family, n=n)}
@@ -111,10 +133,18 @@ if __name__ == "__main__":
         run("MINE: syntax error", {"Workspace": "custom"}, state={"mine_text": "module m(a,s); input a; output s; assign s = a +;"}, expect="error_shown"),
         run("CUSTOM: save to library", {"Workspace": "custom", "Design name": "ks8"}, buttons={"Save to library": True},
             state={"mine_mode": "add", "mine_text": ks8()}),
-        run("CUSTOM: compare saved + built-in", {"Workspace": "custom", "Saved designs to compare": ["ks8"],
+        run("LIBRARY: compare saved + built-in", {"Workspace": "library", "Saved designs to compare": ["ks8"],
             "Add built-in architectures": ["rca", "kogge_stone"]}, state={"mine_mode": "add", "mine_text": ks8(), "lib": saved("ks8", ks8())}),
         run("EXPLORER: includes saved design", {"Width": 8}, state={"lib": saved("ks8", ks8())}),
         run("EXPLORER: saved design of another width is ignored", {"Width": 16}, state={"lib": saved("ks8", ks8())}),
+        page_run("PAGE: overview", "home", state={"activity": [{"Time": "10:00:00", "Action": "Explorer comparison", "Result": "Kogge-Stone", "Detail": "16-bit"}]}),
+        page_run("PAGE: overview with saved design", "home", state={"lib": saved("ks8", ks8())}),
+        page_run("PAGE: library (empty)", "library"),
+        page_run("PAGE: learn", "learn"),
+        page_run("PAGE: settings", "settings"),
+        page_run("PAGE: account", "account", state={"bf_user": {"name": "Asha K", "role": "Visitor", "email": "a@b.co", "category": "Student", "id": "visitor:1"}}),
+        page_run("PAGE: system + self-test", "system", buttons={"Run engine self-test": True}),
+        page_run("PAGE: info panel hidden", "home", state={"panel_open": False}),
         run("MINE: formula mode", {"Workspace": "custom"}, state={"mine_mode": "expr", "mine_text": "module c(x1,x2,x3,sum,carry);input x1,x2,x3;output sum,carry;wire t;assign t=x1^x2;assign sum=t^x3;assign carry=(x1&x2)|(t&x3);endmodule"}, over2={"Formula that must hold for every input": "sum + 2*carry == x1 + x2 + x3"}),
     ])
     sys.exit(0 if ok else 1)
