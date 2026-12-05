@@ -4,6 +4,8 @@ import sys
 import pandas as pd
 import streamlit as st
 
+import config
+import feedback
 import gate
 from arithsim import designs
 from arithsim.metrics import verify
@@ -33,7 +35,9 @@ def render():
         return
     env = [("Python", sys.version.split()[0]), ("Streamlit", getattr(st, "__version__", "unknown")),
            ("Access check", "disabled (local)" if gate._setting("BITFORGE_AUTH").lower() == "off" else "BitForge gateway"),
-           ("Gateway", gate._setting("GATEWAY_URL") or "-"), ("Signed in role", user.get("role"))]
+           ("Gateway", gate._setting("GATEWAY_URL") or "-"), ("Signed in role", user.get("role")),
+           ("Assistant engine", "AI model" if config.get("ANTHROPIC_API_KEY") else "Built-in knowledge base"),
+           ("Feedback storage", "Supabase table" if feedback.configured() else "Session only (not configured)")]
     st.markdown(kv_panel("Environment", env), unsafe_allow_html=True)
 
     st.markdown("##### Engine self-test")

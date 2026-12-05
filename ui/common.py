@@ -1,5 +1,6 @@
 """Shared constants, cached analysis calls and small UI helpers used by all pages."""
 import html
+import re
 import time
 
 import pandas as pd
@@ -77,8 +78,19 @@ def page_header(title, subtitle=""):
 
 
 # ---------- right-hand info panel ----------
-def set_panel(content):
+def panel_text(content):
+    """Plain-text version of panel HTML, used as context for the assistant."""
+    text = re.sub(r"<h4>(.*?)</h4>", r"\n## \1\n", content)
+    text = re.sub(r'<div class="kv"><span>(.*?)</span><span>(.*?)</span></div>', r"\1: \2\n", text)
+    text = re.sub(r"<li>(.*?)</li>", r"- \1\n", text)
+    text = html.unescape(re.sub(r"<[^>]+>", "", text))
+    return re.sub(r"\n{3,}", "\n\n", text).strip()[:3000]
+
+
+def set_panel(content, context=None):
+    """Set the info-panel HTML; the assistant receives `context` (or the panel text) as the description of the page."""
     st.session_state["panel"] = content
+    st.session_state["context"] = context if context is not None else panel_text(content)
 
 
 def kv_panel(title, rows):
@@ -108,6 +120,10 @@ TIPS = {
                  "A Liberty file loaded here is used by every page."],
     "account": ["Sessions last 8 hours and are validated by the BitForge gateway."],
     "system": ["The self-test verifies every built-in design against its golden model."],
+    "assistant": ["Use Ask AI in the top bar from any page to have it explain what is on screen.",
+                  "Answers about numbers use the results currently shown."],
+    "feedback": ["Ratings and comments help prioritise improvements.",
+                 "Mention the page and what you expected to see."],
 }
 
 
