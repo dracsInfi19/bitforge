@@ -1,5 +1,5 @@
 numpy
 matplotlib
-streamlit>=1.36
+streamlit>=1.40
 pandas
 requests
