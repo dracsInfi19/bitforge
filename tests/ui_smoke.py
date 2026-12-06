@@ -42,6 +42,7 @@ class S:
     def slider(self, label, lo, hi, value=None, **kw): return self.over.get(label, value)
     def file_uploader(self, *a, **k): return None
     def button(self, label, **kw): return self.buttons.get(label, False)
+    def chat_input(self, *a, **k): return self.over.get("chat_input")
     def columns(self, n, **kw): return [self] * (n if isinstance(n, int) else len(n))
     def tabs(self, names): return [self] * len(names)
     def container(self, **k): return self
@@ -91,7 +92,7 @@ def ks8():
     from arithsim import custom, designs
     return custom.export_verilog(designs.build("add", "kogge_stone", 8), "ks8")
 
-def page_run(label, page, state=None, buttons=None, over=None):
+def page_run(label, page, state=None, buttons=None, over=None, expect=None, check=None):
     """Render a page that has no winner card; fail on any exception or error message."""
     st = S(over or {}, buttons or {})
     st.session_state.update({"page": page, **(state or {})})
@@ -106,6 +107,10 @@ def page_run(label, page, state=None, buttons=None, over=None):
         print(f"FAIL  {label}"); traceback.print_exc(); return False
     if st.errors:
         print(f"FAIL  {label}: {st.errors}"); return False
+    if expect and not any(expect in m for m in st.md):
+        print(f"FAIL  {label}: expected text not shown: {expect!r}"); return False
+    if check and not check(st.session_state):
+        print(f"FAIL  {label}: state check failed"); return False
     print(f"ok    {label}"); return True
 
 
@@ -145,6 +150,18 @@ if __name__ == "__main__":
         page_run("PAGE: account", "account", state={"bf_user": {"name": "Asha K", "role": "Visitor", "email": "a@b.co", "category": "Student", "id": "visitor:1"}}),
         page_run("PAGE: system + self-test", "system", buttons={"Run engine self-test": True}),
         page_run("PAGE: info panel hidden", "home", state={"panel_open": False}),
+        page_run("PAGE: assistant (empty)", "assistant"),
+        page_run("PAGE: assistant answers a typed question", "assistant", over={"chat_input": "What is PDP?"},
+                 check=lambda s: len(s["chat"]) == 2 and s["chat"][1]["role"] == "assistant" and "energy" in s["chat"][1]["content"].lower()),
+        page_run("PAGE: assistant explains the explorer page from a seed", "assistant",
+                 state={"assistant_seed": "Explain what I am looking at on the Architecture explorer page.", "explain_page": "explorer",
+                        "ctx_store": {"explorer": "Circuit: 16-bit Adders.\n1. Kogge-Stone: delay 120 ps"}},
+                 check=lambda s: "Kogge-Stone" in s["chat"][1]["content"] and s["chat"][1]["engine"] == "Built-in knowledge base"),
+        page_run("PAGE: assistant with earlier conversation", "assistant", state={"chat": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello", "engine": "Built-in knowledge base"}]}),
+        page_run("PAGE: feedback", "feedback", state={"fb_sent": [{"Time": "10:00:00", "Page": "home", "Rating": "\u2605\u2605\u2605", "Topic": "General", "Comment": "ok", "Status": "sent"}]}),
+        page_run("PAGE: feedback shows a confirmation", "feedback", state={"fb_flash": ("saved", "Thank you. Your feedback was sent.", __import__("time").time())}),
+        page_run("EXPLORER: context stored for the assistant", "explorer", check=lambda s: "Top designs" in s.get("ctx_store", {}).get("explorer", "")),
+        page_run("CUSTOM: context stored for the assistant", "workspace", check=lambda s: "Verification" in s.get("ctx_store", {}).get("workspace", "")),
         run("MINE: formula mode", {"Workspace": "custom"}, state={"mine_mode": "expr", "mine_text": "module c(x1,x2,x3,sum,carry);input x1,x2,x3;output sum,carry;wire t;assign t=x1^x2;assign sum=t^x3;assign carry=(x1&x2)|(t&x3);endmodule"}, over2={"Formula that must hold for every input": "sum + 2*carry == x1 + x2 + x3"}),
     ])
     sys.exit(0 if ok else 1)
