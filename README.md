@@ -30,14 +30,38 @@ from the top bar), and a help menu. The signed-in user and sign-out are at the b
 | Architecture explorer | Pick circuit, priority and width; ranked comparison with winner card, reasons, chart and full analysis |
 | Custom design | Verilog editor, function check, measurements, rank against the built-ins, save to library |
 | Library | Saved designs; side-by-side comparison with percentage change against a baseline |
+| Assistant | Chat about the results on screen, metrics and architectures; Ask AI in the top bar sends the current page as context |
 | Learn | Metric definitions, architecture catalogue, netlist reference, methodology |
+| Feedback | Rating and comments form (also available from the top bar) |
 | Settings | Explorer defaults, power-analysis options, global Liberty cell library, clear or reset data |
 | Account | Identity from the BitForge gateway, session lifetime, sign-out |
 | System | Admin and Developer only: environment details and engine self-test |
 
 Code layout: `app.py` (shell and router), `theme.py` (stylesheet, 3D scene, card tilt), `gate.py` (access check),
-`ui/` (one module per page, shared helpers in `ui/common.py`), `arithsim/` (analysis engine).
+`config.py` (settings lookup), `feedback.py` (feedback storage), `ui/` (one module per page, shared helpers in `ui/common.py`),
+`arithsim/` (analysis engine, `arithsim/assistant.py` is the assistant engine).
 `python tests/ui_smoke.py` renders every page without a browser.
+
+## Assistant and feedback
+**Assistant.** Open it from the sidebar, or choose **Ask AI** (top bar) or **Explain this page** (info panel) on any page. The
+current page's figures are shared with the assistant as context. Two engines sit behind one entry point:
+- Built-in knowledge base (default, no external service): explains the page and its terms, compares architectures and
+  answers from the metric definitions, architecture catalogue and methodology notes.
+- AI model (optional): the same context and the most relevant notes are sent to the Anthropic Messages API. The model is told
+  not to invent numbers and to answer only about BitForge. If the call fails, the knowledge base answers instead.
+
+**Feedback.** A form in the top bar and on the Feedback page: rating (1 to 5), topic and comments (up to 2000 characters, five
+entries per session). Entries are inserted into a Supabase table with an insert-only policy, together with the name, email and
+role from the sign-in. Without storage settings the entry is kept for the session only.
+
+Optional settings (Streamlit secrets or environment variables):
+
+| Name | Purpose |
+|---|---|
+| `ANTHROPIC_API_KEY` | Enables AI model answers in the assistant |
+| `ANTHROPIC_MODEL` | Model name (default `claude-haiku-5-5`) |
+| `ASSISTANT_MAX_REQUESTS` | AI model requests per session (default 30) |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Feedback storage: project URL and publishable key. Run `setup/feedback.sql` once |
 
 ## Test your own architecture
 Web UI: open **Custom design** and paste a gate-level Verilog netlist (or load an example / upload a .v file).
@@ -119,3 +143,4 @@ If `GATEWAY_URL` is missing and `BITFORGE_AUTH` is not `off`, the app stays lock
     python -m arithsim selftest      # every design vs its golden model
     python tests/ui_smoke.py         # every page: flow with stand-ins for streamlit/altair
     python tests/gate_test.py        # access check: valid / expired / missing token, unreachable gateway, sign-out
+    python tests/assistant_test.py   # assistant engine, model-call fallback, feedback storage, settings lookup
