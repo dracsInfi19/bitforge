@@ -38,8 +38,9 @@ from the top bar), and a help menu. The signed-in user and sign-out are at the b
 | System | Admin and Developer only: environment details and engine self-test |
 
 Code layout: `app.py` (shell and router), `theme.py` (stylesheet, 3D scene, card tilt), `gate.py` (access check),
-`config.py` (settings lookup), `feedback.py` (feedback storage), `ui/` (one module per page, shared helpers in `ui/common.py`),
-`arithsim/` (analysis engine, `arithsim/assistant.py` is the assistant engine).
+`config.py` (settings lookup and AI provider selection), `feedback.py` (feedback storage), `ui/` (one module per page, shared
+helpers in `ui/common.py`), `arithsim/` (analysis engine; `arithsim/assistant.py` is the assistant engine and
+`arithsim/providers.py` the Gemini and Anthropic model calls).
 `python tests/ui_smoke.py` renders every page without a browser.
 
 ## Assistant and feedback
@@ -47,8 +48,10 @@ Code layout: `app.py` (shell and router), `theme.py` (stylesheet, 3D scene, card
 current page's figures are shared with the assistant as context. Two engines sit behind one entry point:
 - Built-in knowledge base (default, no external service): explains the page and its terms, compares architectures and
   answers from the metric definitions, architecture catalogue and methodology notes.
-- AI model (optional): the same context and the most relevant notes are sent to the Anthropic Messages API. The model is told
-  not to invent numbers and to answer only about BitForge. If the call fails, the knowledge base answers instead.
+- AI model (optional): the same context and the most relevant notes are sent to Google Gemini (preferred when its key is set)
+  or to the Anthropic Messages API. The model is told not to invent numbers and to answer only about BitForge. If the call
+  fails, the knowledge base answers instead. The question and the page figures are sent to the provider, which the
+  Assistant page states.
 
 **Feedback.** A form in the top bar and on the Feedback page: rating (1 to 5), topic and comments (up to 2000 characters, five
 entries per session). Entries are inserted into a Supabase table with an insert-only policy, together with the name, email and
@@ -58,8 +61,11 @@ Optional settings (Streamlit secrets or environment variables):
 
 | Name | Purpose |
 |---|---|
-| `ANTHROPIC_API_KEY` | Enables AI model answers in the assistant |
-| `ANTHROPIC_MODEL` | Model name (default `claude-haiku-5-5`) |
+| `GEMINI_API_KEY` | Enables Google Gemini answers (key from Google AI Studio) |
+| `GEMINI_MODEL` | Gemini model name (default `gemini-3.5-flash`) |
+| `ANTHROPIC_API_KEY` | Enables Anthropic Claude answers |
+| `ANTHROPIC_MODEL` | Claude model name (default `claude-haiku-5-5`) |
+| `ASSISTANT_PROVIDER` | `gemini` or `anthropic`: choose explicitly when both keys are set (Gemini is the default) |
 | `ASSISTANT_MAX_REQUESTS` | AI model requests per session (default 30) |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Feedback storage: project URL and publishable key. Run `setup/feedback.sql` once |
 
@@ -144,3 +150,4 @@ If `GATEWAY_URL` is missing and `BITFORGE_AUTH` is not `off`, the app stays lock
     python tests/ui_smoke.py         # every page: flow with stand-ins for streamlit/altair
     python tests/gate_test.py        # access check: valid / expired / missing token, unreachable gateway, sign-out
     python tests/assistant_test.py   # assistant engine, model-call fallback, feedback storage, settings lookup
+    python tests/providers_test.py   # Gemini request/response handling, provider routing and selection
