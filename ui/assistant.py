@@ -3,6 +3,7 @@ import streamlit as st
 
 import config
 from arithsim import assistant as engine
+from arithsim import providers
 from ui.common import default_panel, kv_panel, note_panel, page_header, set_panel
 
 SUGGESTIONS = ["Explain what I am looking at", "What do delay, area and power mean?", "Compare Kogge-Stone and Brent-Kung",
@@ -14,19 +15,21 @@ def _seed(text):
     st.session_state["assistant_seed"] = text
 
 
+PROVIDER_NAMES = {"gemini": "Google Gemini", "anthropic": "Anthropic Claude", "": "-"}
+
+
 def _limits():
-    key = config.get("ANTHROPIC_API_KEY")
-    model = config.get("ANTHROPIC_MODEL") or engine.DEFAULT_MODEL
+    provider, key, model = config.ai_provider()
     try:
         limit = int(config.get("ASSISTANT_MAX_REQUESTS") or DEFAULT_LIMIT)
     except ValueError:
         limit = DEFAULT_LIMIT
-    return key, model, limit
+    return provider, key, model, limit
 
 
 def render():
     s = st.session_state
-    key, model, limit = _limits()
+    provider, key, model, limit = _limits()
     chat = s.setdefault("chat", [])
     used = s.get("ai_used", 0)
     page = s.get("explain_page") or ""
@@ -38,6 +41,8 @@ def render():
     st.markdown(f'<span class="pill {"good" if key else "warn"}">{"AI model: " + model if key else "Built-in knowledge base"}</span>'
                 f'<span class="muted">{"Context: " + page_title if page_title else "Open a page and choose Ask AI to share what is on screen"}</span>',
                 unsafe_allow_html=True)
+    if key:
+        st.caption(f"With an AI model enabled, your question and the figures on the page are sent to {PROVIDER_NAMES[provider]}.")
     cols = st.columns(len(SUGGESTIONS))
     for i, (col, text) in enumerate(zip(cols, SUGGESTIONS)):
         col.button(text, key=f"sug_{i}", use_container_width=True, on_click=_seed, args=(text,))
@@ -58,7 +63,7 @@ def render():
                             "start a new session to use the model again."), "limit"
         else:
             with st.spinner("Thinking..."):
-                reply, label = engine.answer(prompt, chat, context, page, key, model)
+                reply, label = providers.answer(prompt, chat, context, page, provider, key, model)
             if key and label.startswith("AI model"):
                 s["ai_used"] = used + 1
         chat.append({"role": "user", "content": prompt})
@@ -70,6 +75,6 @@ def render():
         st.button("Clear conversation", on_click=lambda: s.update(chat=[]))
 
     lines = [ln for ln in context.splitlines() if ln.strip()][:7]
-    set_panel(kv_panel("Assistant", [("Engine", "AI model" if key else "Knowledge base"), ("Model", model if key else "-"),
+    set_panel(kv_panel("Assistant", [("Engine", "AI model" if key else "Knowledge base"), ("Provider", PROVIDER_NAMES[provider]), ("Model", model if key else "-"),
                                      ("AI requests", f"{used} of {limit}" if key else "not used"), ("Messages", len(chat))])
               + (note_panel("Shared context", lines) if lines else default_panel("assistant")))

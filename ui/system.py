@@ -36,7 +36,7 @@ def render():
     env = [("Python", sys.version.split()[0]), ("Streamlit", getattr(st, "__version__", "unknown")),
            ("Access check", "disabled (local)" if gate._setting("BITFORGE_AUTH").lower() == "off" else "BitForge gateway"),
            ("Gateway", gate._setting("GATEWAY_URL") or "-"), ("Signed in role", user.get("role")),
-           ("Assistant engine", "AI model" if config.get("ANTHROPIC_API_KEY") else "Built-in knowledge base"),
+           ("Assistant engine", "Built-in knowledge base" if not config.ai_provider()[0] else f"{config.ai_provider()[0]}: {config.ai_provider()[2]}"),
            ("Feedback storage", "Supabase table" if feedback.configured() else "Session only (not configured)")]
     st.markdown(kv_panel("Environment", env), unsafe_allow_html=True)
 
